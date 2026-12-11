@@ -84,6 +84,10 @@
         </div>
       </div>
       <button class="btn" id="btnCreate">إنشاء وتفعيل الجلسة</button>
+      <div id="lastBox" hidden>
+        <div class="session-title" id="lastTitle"></div>
+        <button class="btn green" id="btnDownloadLast">تحميل تقرير آخر جلسة (CSV)</button>
+      </div>
     </div>
 
     <!-- Live session -->
@@ -111,6 +115,7 @@
   let jwtToken = sessionStorage.getItem('jwt');
   let userName = sessionStorage.getItem('userName') || '';
   let currentSession = null;   // { id, title }
+  let lastSession = JSON.parse(sessionStorage.getItem('lastSession') || 'null'); // kept after the session ends so the report can still be downloaded
   let refreshTimer = null;
   let progressTimer = null;
   let intervalMs = 10000;
@@ -175,6 +180,9 @@
     sessionStorage.removeItem('jwt');
     sessionStorage.removeItem('userName');
     sessionStorage.removeItem('currentSession');
+    sessionStorage.removeItem('lastSession');
+    lastSession = null;
+    showLast();
     $('dashView').hidden = true;
     $('loginView').hidden = false;
   }
@@ -185,9 +193,23 @@
     new QRCode(el, { text, width: 220, height: 220, correctLevel: QRCode.CorrectLevel.M });
   }
 
+  function showLast() {
+    if (lastSession && lastSession.id) {
+      $('lastTitle').textContent = 'انتهت الجلسة: ' + lastSession.title;
+      $('lastBox').hidden = false;
+    } else {
+      $('lastBox').hidden = true;
+    }
+  }
+
   function stopLive() {
     clearTimeout(refreshTimer);
     clearInterval(progressTimer);
+    if (currentSession) {
+      lastSession = currentSession;
+      sessionStorage.setItem('lastSession', JSON.stringify(lastSession));
+    }
+    showLast();
     currentSession = null;
     sessionStorage.removeItem('currentSession');
     $('liveBox').hidden = true;
@@ -203,7 +225,8 @@
       if (status === 401) { logout(); setMsg('انتهت الجلسة، سجّل الدخول من جديد', 'error'); return; }
       if (!ok) {
         setMsg(data.error || 'تعذر تحديث الرمز', 'error');
-        if (status === 410 || status === 404 || status === 403) { stopLive(); return; }
+        if (status === 410) { stopLive(); setMsg('انتهى وقت الجلسة. تقدر تحمّل تقرير الحضور من الزر تحت.', 'success'); return; }
+        if (status === 404 || status === 403) { stopLive(); return; }
         refreshTimer = setTimeout(refreshToken, 3000);
         return;
       }
@@ -263,20 +286,20 @@
     if (!confirm('هل تريد إنهاء الجلسة؟ لن يتمكن الطلاب من التسجيل بعدها.')) return;
     const { ok, data } = await api(`/api/sessions/${currentSession.id}/end`, { method: 'POST' });
     if (!ok) { setMsg(data.error || 'تعذر إنهاء الجلسة', 'error'); return; }
-    setMsg('تم إنهاء الجلسة.', 'success');
+    setMsg('تم إنهاء الجلسة. تقدر تحمّل تقرير الحضور من الزر تحت.', 'success');
     stopLive();
   }
 
-  async function downloadReport() {
-    if (!currentSession) return;
+  async function downloadReport(session) {
+    if (!session || !session.id) return;
     try {
-      const { ok, data, res } = await api(`/api/reports/session/${currentSession.id}/csv`);
+      const { ok, data, res } = await api(`/api/reports/session/${session.id}/csv`);
       if (!ok) { setMsg(data.error || 'تعذر تحميل التقرير', 'error'); return; }
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `attendance_${currentSession.id}.csv`;
+      a.download = `attendance_${session.id}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -290,12 +313,14 @@
   $('password').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   $('btnCreate').addEventListener('click', createSession);
   $('btnEnd').addEventListener('click', endSession);
-  $('btnDownload').addEventListener('click', downloadReport);
+  $('btnDownload').addEventListener('click', () => downloadReport(currentSession));
+  $('btnDownloadLast').addEventListener('click', () => downloadReport(lastSession));
   $('btnLogout').addEventListener('click', logout);
 
   // Restore state after a page refresh
   if (jwtToken) {
     showDashboard();
+    showLast();
     try {
       const saved = JSON.parse(sessionStorage.getItem('currentSession') || 'null');
       if (saved && saved.id) startLive(saved);
