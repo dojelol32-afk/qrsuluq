@@ -286,7 +286,7 @@
     if (!confirm('هل تريد إنهاء الجلسة؟ لن يتمكن الطلاب من التسجيل بعدها.')) return;
     const { ok, data } = await api(`/api/sessions/${currentSession.id}/end`, { method: 'POST' });
     if (!ok) { setMsg(data.error || 'تعذر إنهاء الجلسة', 'error'); return; }
-    setMsg('تم إنهاء الجلسة. تقدر تحمّل تقرير الحضور من الزر تحت.', 'success');
+    setMsg('تم إنهاء الجلسة.', 'success');
     stopLive();
   }
 
