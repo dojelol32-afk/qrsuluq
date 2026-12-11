@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS attendance_records (
     student_id UUID NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
     status VARCHAR(20) CHECK (status IN ('On_Time', 'Late', 'Very_Late', 'Absent')) DEFAULT 'On_Time',
     device_ip VARCHAR(45),
+    device_id VARCHAR(64),
     marked_at TIMESTAMPTZ DEFAULT NOW(),
     CONSTRAINT unique_student_session UNIQUE (session_id, student_id)
 );
@@ -58,3 +59,7 @@ ALTER TABLE qr_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE attendance_records ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON users, courses, qr_sessions, attendance_records FROM anon, authenticated;
+
+-- One device may mark attendance for only one student per session
+CREATE UNIQUE INDEX IF NOT EXISTS attendance_one_student_per_device
+    ON attendance_records (session_id, device_id) WHERE device_id IS NOT NULL;
