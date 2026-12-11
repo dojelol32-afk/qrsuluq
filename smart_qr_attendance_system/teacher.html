@@ -225,7 +225,7 @@
       if (status === 401) { logout(); setMsg('انتهت الجلسة، سجّل الدخول من جديد', 'error'); return; }
       if (!ok) {
         setMsg(data.error || 'تعذر تحديث الرمز', 'error');
-        if (status === 410) { stopLive(); setMsg('انتهى وقت الجلسة. تقدر تحمّل تقرير الحضور من الزر تحت.', 'success'); return; }
+        if (status === 410) { stopLive(); setMsg('انتهى وقت الجلسة. .', 'success'); return; }
         if (status === 404 || status === 403) { stopLive(); return; }
         refreshTimer = setTimeout(refreshToken, 3000);
         return;
