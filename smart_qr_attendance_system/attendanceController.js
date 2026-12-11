@@ -3,12 +3,18 @@ const { totpFor } = require('./sessionController');
 const { isUuid } = require('./utils');
 
 exports.markAttendance = async (req, res) => {
-    const { session_id, token } = req.body || {};
+    const { session_id, token, device_id } = req.body || {};
     const studentId = req.user.sub; // taken from the verified JWT, never from the request body
     const clientIp = req.ip;        // informational only (see README: NAT makes IP unsuitable for blocking)
 
     if (!isUuid(session_id) || typeof token !== 'string' || !/^\d{6}$/.test(token)) {
         return res.status(400).json({ error: 'رمز QR غير صالح.' });
+    }
+
+    // Device id is generated once per browser by the student page and kept in localStorage.
+    // One device may mark attendance for only one student per session.
+    if (typeof device_id !== 'string' || !/^[A-Za-z0-9-]{16,64}$/.test(device_id)) {
+        return res.status(400).json({ error: 'تعذر التعرف على الجهاز. يرجى تحديث الصفحة والمحاولة مرة أخرى.' });
     }
 
     try {
@@ -46,10 +52,14 @@ exports.markAttendance = async (req, res) => {
                 student_id: studentId,
                 status,
                 device_ip: clientIp,
+                device_id,
                 marked_at: now.toISOString()
             }]);
 
         if (insertErr) {
+            if (insertErr.code === '23505' && String(insertErr.message || '').includes('attendance_one_student_per_device')) {
+                return res.status(409).json({ error: 'تم تسجيل حضور طالب آخر من هذا الجهاز في هذه الجلسة. لا يمكن تسجيل أكثر من طالب من نفس الجهاز.' });
+            }
             if (insertErr.code === '23505') {
                 return res.status(409).json({ error: 'تم تسجيل حضورك في هذه الجلسة مسبقاً.' });
             }
